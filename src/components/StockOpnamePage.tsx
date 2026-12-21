@@ -26,7 +26,9 @@ import {
   Utensils,
   BarChart3,
   Cloud,
-  Check
+  Check,
+  ChevronUp,
+  ChevronDown
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -517,6 +519,7 @@ export default function StockOpnamePage({ transactions = [], spreadsheetId, toke
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('Semua');
+  const [isOpnameTableMinimized, setIsOpnameTableMinimized] = useState<boolean>(false);
 
   // Breakdown detail modal state
   const [selectedBreakdownItem, setSelectedBreakdownItem] = useState<{
@@ -1698,19 +1701,36 @@ export default function StockOpnamePage({ transactions = [], spreadsheetId, toke
               <option value="Lain-lain">Lain-lain</option>
             </select>
 
-            {/* Add New Master Material Button */}
+            {/* Isi Auto Keseluruhan Button */}
             <button
               type="button"
-              onClick={handleOpenAddItemModal}
-              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition cursor-pointer flex items-center space-x-1"
+              onClick={handleApplyAllAutoUsage}
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition cursor-pointer flex items-center space-x-1.5 shadow-2xs"
+              title="Isi otomatis kolom Bahan Terpakai untuk seluruh bahan dari kalkulasi resep & penjualan bulan ini"
             >
-              <Plus className="h-3.5 w-3.5 text-amber-400" />
-              <span>Tambah Bahan Baru</span>
+              <Zap className="h-3.5 w-3.5 text-amber-300" />
+              <span>Isi Auto Keseluruhan</span>
+            </button>
+
+            {/* Minimize / Expand Table Button */}
+            <button
+              type="button"
+              onClick={() => setIsOpnameTableMinimized(prev => !prev)}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold rounded-xl text-xs transition cursor-pointer flex items-center space-x-1"
+              title={isOpnameTableMinimized ? 'Tampilkan tabel input stok opname' : 'Sembunyikan (Minimize) tabel input stok opname'}
+            >
+              <span>{isOpnameTableMinimized ? 'Tampilkan' : 'Minimize'}</span>
+              {isOpnameTableMinimized ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
         </div>
 
         {/* Interactive Form Table */}
+        {!isOpnameTableMinimized && (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -2003,6 +2023,7 @@ export default function StockOpnamePage({ transactions = [], spreadsheetId, toke
             )}
           </table>
         </div>
+        )}
       </div>
 
       {/* Bottom Save & Sheet Sync Action Card */}
