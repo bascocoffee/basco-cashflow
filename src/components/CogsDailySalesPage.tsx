@@ -3322,9 +3322,14 @@ export default function CogsDailySalesPage({
     syncDataToCloud(menuItems, nextDailySales, ingredients, biayaList, incomingBatches, normSelected);
   };
 
+  // Morphing Loading Button state for Simpan Catatan & Sales Harian
+  const [dailySaveBtnState, setDailySaveBtnState] = useState<'idle' | 'loading' | 'success'>('idle');
+  const dailySaveResetTimerRef = useRef<any>(null);
+
   // Save Itemized Daily Entry (preserves existing snapshot prices if already saved; use handleRecalculateDailyWithCatalog to update to latest Catalog)
   const handleSaveItemizedDaily = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (dailySaveBtnState === 'loading') return;
 
     const normSelected = normalizeDateString(selectedDate) || selectedDate;
     const existingRecord = dailySales.find(d => normalizeDateString(d.tanggal) === normSelected);
@@ -3355,49 +3360,66 @@ export default function CogsDailySalesPage({
       }
     }
 
-    localStorage.setItem('aruskas_cogs_selected_date', normSelected);
+    if (dailySaveResetTimerRef.current) clearTimeout(dailySaveResetTimerRef.current);
+    setDailySaveBtnState('loading');
+    const startedAt = Date.now();
 
-    const existingIndex = dailySales.findIndex(d => normalizeDateString(d.tanggal) === normSelected);
-    const newRecord: DailySalesRecord & { updatedAt?: number } = {
-      id: existingIndex >= 0 ? dailySales[existingIndex].id : `ds-${Date.now()}`,
-      tanggal: normSelected,
-      cups,
-      omset,
-      hppTotal,
-      notes: dailyNotes.trim(),
-      menuSales: menuSalesList,
-      updatedAt: Date.now()
-    };
+    try {
+      localStorage.setItem('aruskas_cogs_selected_date', normSelected);
 
-    let nextDailySales: DailySalesRecord[] = [];
-    if (existingIndex >= 0) {
-      nextDailySales = [...dailySales];
-      nextDailySales[existingIndex] = newRecord;
-      setDailySales(nextDailySales);
-    } else {
-      nextDailySales = [...dailySales, newRecord].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
-      setDailySales(nextDailySales);
+      const existingIndex = dailySales.findIndex(d => normalizeDateString(d.tanggal) === normSelected);
+      const newRecord: DailySalesRecord & { updatedAt?: number } = {
+        id: existingIndex >= 0 ? dailySales[existingIndex].id : `ds-${Date.now()}`,
+        tanggal: normSelected,
+        cups,
+        omset,
+        hppTotal,
+        notes: dailyNotes.trim(),
+        menuSales: menuSalesList,
+        updatedAt: Date.now()
+      };
+
+      let nextDailySales: DailySalesRecord[] = [];
+      if (existingIndex >= 0) {
+        nextDailySales = [...dailySales];
+        nextDailySales[existingIndex] = newRecord;
+        setDailySales(nextDailySales);
+      } else {
+        nextDailySales = [...dailySales, newRecord].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+        setDailySales(nextDailySales);
+      }
+
+      localStorage.setItem('aruskas_cogs_page_daily_sales', JSON.stringify(nextDailySales));
+      lastRemoteUpdatedAtRef.current = newRecord.updatedAt || Date.now();
+      await pushDailySalesToCloud({
+        record: newRecord,
+        records: nextDailySales.filter(r => r && r.id !== 'ds-1' && r.id !== 'ds-2' && r.id !== 'ds-3'),
+        selectedDate: normSelected,
+        immediate: true
+      });
+      syncDataToCloud(menuItems, nextDailySales, ingredients, biayaList, incomingBatches, normSelected);
+
+      logAppActivity({
+        role: userRole,
+        actorName: user?.displayName || user?.email || undefined,
+        actionType: existingIndex >= 0 ? 'update' : 'create',
+        module: 'Penjualan & Jatah Harian',
+        description: `${existingIndex >= 0 ? 'Memperbarui' : 'Menyimpan'} penjualan harian tgl ${normSelected}: ${cups} porsi terjual (Omset ${formatRupiah(omset)})`,
+      });
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 450) {
+        await new Promise(resolve => setTimeout(resolve, 450 - elapsed));
+      }
+      setDailySaveBtnState('success');
+      dailySaveResetTimerRef.current = setTimeout(() => {
+        setDailySaveBtnState('idle');
+      }, 2200);
+    } catch (err) {
+      console.error('Error saving itemized daily sales:', err);
+      setDailySaveBtnState('idle');
+      alert('Gagal menyimpan data penjualan harian. Silakan coba lagi.');
     }
-
-    localStorage.setItem('aruskas_cogs_page_daily_sales', JSON.stringify(nextDailySales));
-    lastRemoteUpdatedAtRef.current = newRecord.updatedAt || Date.now();
-    await pushDailySalesToCloud({
-      record: newRecord,
-      records: nextDailySales.filter(r => r && r.id !== 'ds-1' && r.id !== 'ds-2' && r.id !== 'ds-3'),
-      selectedDate: normSelected,
-      immediate: true
-    });
-    syncDataToCloud(menuItems, nextDailySales, ingredients, biayaList, incomingBatches, normSelected);
-
-    logAppActivity({
-      role: userRole,
-      actorName: user?.displayName || user?.email || undefined,
-      actionType: existingIndex >= 0 ? 'update' : 'create',
-      module: 'Penjualan & Jatah Harian',
-      description: `${existingIndex >= 0 ? 'Memperbarui' : 'Menyimpan'} penjualan harian tgl ${normSelected}: ${cups} porsi terjual (Omset ${formatRupiah(omset)})`,
-    });
-
-    alert(`Data penjualan & jatah menu harian tanggal ${selectedDate} berhasil disimpan dan otomatis tersinkron ke semua perangkat (Owner, Manajer & Barista)!`);
   };
 
   // AI Menu Margin Analysis Handler
@@ -3475,8 +3497,9 @@ export default function CogsDailySalesPage({
   };
 
   // Save Quick Daily Entry
-  const handleSaveQuickDaily = (e: React.FormEvent) => {
+  const handleSaveQuickDaily = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (dailySaveBtnState === 'loading') return;
     const cupsNum = parseFloat(quickCups) || 0;
     const jatahNum = parseFloat(quickJatah) || 0;
     const omsetNum = parseFloat(quickOmset) || 0;
@@ -3485,41 +3508,56 @@ export default function CogsDailySalesPage({
 
     if (!selectedDate || (cupsNum <= 0 && jatahNum <= 0)) return;
 
-    const normSelected = normalizeDateString(selectedDate) || selectedDate;
-    const existingIndex = dailySales.findIndex(d => normalizeDateString(d.tanggal) === normSelected);
-    const newRecord: DailySalesRecord & { updatedAt?: number } = {
-      id: existingIndex >= 0 ? dailySales[existingIndex].id : `ds-${Date.now()}`,
-      tanggal: normSelected,
-      cups: cupsNum,
-      omset: omsetNum,
-      hppTotal: hppEst,
-      notes: dailyNotes.trim(),
-      updatedAt: Date.now()
-    };
+    if (dailySaveResetTimerRef.current) clearTimeout(dailySaveResetTimerRef.current);
+    setDailySaveBtnState('loading');
+    const startedAt = Date.now();
 
-    let nextDailySales: DailySalesRecord[] = [];
-    if (existingIndex >= 0) {
-      nextDailySales = [...dailySales];
-      nextDailySales[existingIndex] = newRecord;
-      setDailySales(nextDailySales);
-    } else {
-      nextDailySales = [...dailySales, newRecord].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
-      setDailySales(nextDailySales);
+    try {
+      const normSelected = normalizeDateString(selectedDate) || selectedDate;
+      const existingIndex = dailySales.findIndex(d => normalizeDateString(d.tanggal) === normSelected);
+      const newRecord: DailySalesRecord & { updatedAt?: number } = {
+        id: existingIndex >= 0 ? dailySales[existingIndex].id : `ds-${Date.now()}`,
+        tanggal: normSelected,
+        cups: cupsNum,
+        omset: omsetNum,
+        hppTotal: hppEst,
+        notes: dailyNotes.trim(),
+        updatedAt: Date.now()
+      };
+
+      let nextDailySales: DailySalesRecord[] = [];
+      if (existingIndex >= 0) {
+        nextDailySales = [...dailySales];
+        nextDailySales[existingIndex] = newRecord;
+        setDailySales(nextDailySales);
+      } else {
+        nextDailySales = [...dailySales, newRecord].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+        setDailySales(nextDailySales);
+      }
+
+      lastRemoteUpdatedAtRef.current = newRecord.updatedAt || Date.now();
+      await pushDailySalesToCloud({
+        record: newRecord,
+        records: nextDailySales.filter(r => r && r.id !== 'ds-1' && r.id !== 'ds-2' && r.id !== 'ds-3'),
+        selectedDate: normSelected,
+        immediate: true
+      }).catch(() => {});
+
+      if (spreadsheetId && token) {
+        syncDataToCloud(menuItems, nextDailySales, ingredients, biayaList, incomingBatches, normSelected);
+      }
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 450) {
+        await new Promise(resolve => setTimeout(resolve, 450 - elapsed));
+      }
+      setDailySaveBtnState('success');
+      dailySaveResetTimerRef.current = setTimeout(() => {
+        setDailySaveBtnState('idle');
+      }, 2200);
+    } catch {
+      setDailySaveBtnState('idle');
     }
-
-    lastRemoteUpdatedAtRef.current = newRecord.updatedAt || Date.now();
-    pushDailySalesToCloud({
-      record: newRecord,
-      records: nextDailySales.filter(r => r && r.id !== 'ds-1' && r.id !== 'ds-2' && r.id !== 'ds-3'),
-      selectedDate: normSelected,
-      immediate: true
-    }).catch(() => {});
-
-    if (spreadsheetId && token) {
-      syncDataToCloud(menuItems, nextDailySales, ingredients, biayaList, incomingBatches, normSelected);
-    }
-
-    alert(`Data penjualan harian tanggal ${selectedDate} berhasil diperbarui!`);
   };
 
   // Menu Catalog Handlers
@@ -4920,14 +4958,34 @@ export default function CogsDailySalesPage({
               </span>
             </div>
 
-            <button
-              type="submit"
-              disabled={isSyncingSheet}
-              className="w-full py-3.5 px-5 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-black text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-md transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
-            >
-              <CheckCircle className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
-              <span>{isSyncingSheet ? 'Menyimpan...' : 'Simpan Catatan Penjualan & Jatah Harian'}</span>
-            </button>
+            <div className="flex justify-center">
+              <button
+                type="submit"
+                disabled={dailySaveBtnState === 'loading' || isSyncingSheet}
+                aria-busy={dailySaveBtnState === 'loading'}
+                className={`relative h-12 flex items-center justify-center overflow-hidden font-black text-xs sm:text-sm uppercase tracking-wider shadow-md transition-all duration-300 ease-out cursor-pointer ${
+                  dailySaveBtnState === 'loading'
+                    ? 'w-12 rounded-full bg-amber-500 text-slate-950 scale-95'
+                    : dailySaveBtnState === 'success'
+                    ? 'w-full sm:w-80 rounded-full bg-emerald-600 text-white'
+                    : 'w-full rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white px-5'
+                }`}
+              >
+                {dailySaveBtnState === 'loading' ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-slate-950" />
+                ) : dailySaveBtnState === 'success' ? (
+                  <span className="flex items-center space-x-2 whitespace-nowrap">
+                    <CheckCircle className="h-4.5 w-4.5 text-white shrink-0" />
+                    <span>Tersimpan &amp; Tersinkron!</span>
+                  </span>
+                ) : (
+                  <span className="flex items-center space-x-2 whitespace-nowrap">
+                    <CheckCircle className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
+                    <span>Simpan Catatan Penjualan &amp; Jatah Harian</span>
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -5904,10 +5962,29 @@ export default function CogsDailySalesPage({
                   <div className="sm:col-span-4 flex items-end justify-end">
                     <button
                       type="submit"
-                      className="w-full sm:w-auto px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs transition flex items-center justify-center space-x-2 cursor-pointer"
+                      disabled={dailySaveBtnState === 'loading'}
+                      aria-busy={dailySaveBtnState === 'loading'}
+                      className={`relative h-[42px] flex items-center justify-center overflow-hidden font-extrabold text-xs shadow-sm transition-all duration-300 ease-out cursor-pointer ${
+                        dailySaveBtnState === 'loading'
+                          ? 'w-[42px] rounded-full bg-amber-500 text-slate-950 scale-95 shadow-md'
+                          : dailySaveBtnState === 'success'
+                          ? 'w-full sm:w-[235px] rounded-full bg-emerald-600 text-white shadow-md'
+                          : 'w-full sm:w-[250px] rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white px-5'
+                      }`}
                     >
-                      <CheckCircle className="h-4 w-4 text-emerald-400" />
-                      <span>Simpan Catatan & Sales Harian</span>
+                      {dailySaveBtnState === 'loading' ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-slate-950" />
+                      ) : dailySaveBtnState === 'success' ? (
+                        <span className="flex items-center space-x-2 whitespace-nowrap">
+                          <CheckCircle className="h-4 w-4 text-white shrink-0" />
+                          <span>Tersimpan &amp; Tersinkron!</span>
+                        </span>
+                      ) : (
+                        <span className="flex items-center space-x-2 whitespace-nowrap">
+                          <CheckCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+                          <span>Simpan Catatan &amp; Sales Harian</span>
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -5971,10 +6048,29 @@ export default function CogsDailySalesPage({
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs transition flex items-center space-x-2 cursor-pointer"
+                    disabled={dailySaveBtnState === 'loading'}
+                    aria-busy={dailySaveBtnState === 'loading'}
+                    className={`relative h-[42px] flex items-center justify-center overflow-hidden font-extrabold text-xs shadow-sm transition-all duration-300 ease-out cursor-pointer ${
+                      dailySaveBtnState === 'loading'
+                        ? 'w-[42px] rounded-full bg-amber-500 text-slate-950 scale-95 shadow-md'
+                        : dailySaveBtnState === 'success'
+                        ? 'w-full sm:w-[235px] rounded-full bg-emerald-600 text-white shadow-md'
+                        : 'w-full sm:w-[255px] rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white px-5'
+                    }`}
                   >
-                    <Plus className="h-4 w-4" />
-                    <span>Simpan Transaksi Harian Quick</span>
+                    {dailySaveBtnState === 'loading' ? (
+                      <Loader2 className="h-5 w-5 animate-spin text-slate-950" />
+                    ) : dailySaveBtnState === 'success' ? (
+                      <span className="flex items-center space-x-2 whitespace-nowrap">
+                        <CheckCircle className="h-4 w-4 text-white shrink-0" />
+                        <span>Tersimpan &amp; Tersinkron!</span>
+                      </span>
+                    ) : (
+                      <span className="flex items-center space-x-2 whitespace-nowrap">
+                        <Plus className="h-4 w-4 shrink-0" />
+                        <span>Simpan Transaksi Harian Quick</span>
+                      </span>
+                    )}
                   </button>
                 </div>
               </form>
