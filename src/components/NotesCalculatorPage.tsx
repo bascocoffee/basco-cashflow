@@ -477,6 +477,12 @@ export default function NotesCalculatorPage({
     setTapeLines((prev) => prev.filter((l) => l.id !== lineId));
   };
 
+  const handleUpdateLineLabel = (lineId: string, nextLabel: string) => {
+    setTapeLines((prev) =>
+      prev.map((l) => (l.id === lineId ? { ...l, label: nextLabel } : l))
+    );
+  };
+
   const handleClearTape = () => {
     if (tapeLines.length === 0) return;
     if (!window.confirm('Kosongkan semua baris di kalkulator kertas ini?')) return;
@@ -618,8 +624,8 @@ export default function NotesCalculatorPage({
 
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT COLUMN (7/12): Active Note Editor & Notes List */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+        {/* LEFT COLUMN (6/12): Active Note Editor & Notes List */}
+        <div className="lg:col-span-6 space-y-4">
           {activeNote ? (
             <div
               className={`rounded-2xl border p-4 sm:p-5 shadow-xs space-y-3 transition ${NOTE_COLOR_STYLES[activeNote.color].cardBg} ${NOTE_COLOR_STYLES[activeNote.color].border}`}
@@ -855,8 +861,8 @@ export default function NotesCalculatorPage({
           </div>
         </div>
 
-        {/* RIGHT COLUMN (5/12): Vertical Scratchpad Paper-Tape Calculator */}
-        <div className="lg:col-span-5 xl:col-span-4 space-y-3 lg:sticky lg:top-20">
+        {/* RIGHT COLUMN (6/12): Vertical Scratchpad Paper-Tape Calculator + Inline Notes */}
+        <div className="lg:col-span-6 space-y-3 lg:sticky lg:top-20">
           <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
             {/* Scratchpad Tab Header */}
             <div className="bg-slate-100/90 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -865,11 +871,11 @@ export default function NotesCalculatorPage({
                   <Calculator className="h-3.5 w-3.5" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900">Scratchpad (Kalkulator Kertas)</h3>
+                  <h3 className="text-xs font-black text-slate-900">Scratchpad (Kalkulator Kertas + Notes)</h3>
                   <p className="text-[10px] text-slate-500">
                     {activeNote
                       ? `Terhubung ke: ${activeNote.title || 'Catatan Aktif'}`
-                      : 'Hitung ke bawah (ketik angka + Enter)'}
+                      : 'Hitung ke bawah + catat keterangan langsung di samping angka'}
                   </p>
                 </div>
               </div>
@@ -894,9 +900,22 @@ export default function NotesCalculatorPage({
               </div>
             </div>
 
-            {/* Ruled Paper Tape Area (Matches Scratchpad screenshot) */}
+            {/* Paper Column Labels */}
+            <div className="flex items-center h-7 bg-[#f2f4ee] border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              <div className="w-9 shrink-0 text-right pr-2 border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-end">
+                #
+              </div>
+              <div className="w-8 shrink-0 text-center">Op</div>
+              <div className="w-28 sm:w-32 shrink-0 text-right pr-2.5 border-r border-slate-200/90 h-full flex items-center justify-end">
+                Angka
+              </div>
+              <div className="flex-1 min-w-0 pl-2.5">Notes / Keterangan</div>
+              <div className="w-7 shrink-0" />
+            </div>
+
+            {/* Ruled Paper Tape Area (Matches Scratchpad screenshot + Inline Notes Column) */}
             <div
-              className="bg-[#f9faf7] font-mono text-sm min-h-[220px] max-h-[380px] overflow-y-auto"
+              className="bg-[#f9faf7] font-mono text-sm min-h-[220px] max-h-[420px] overflow-y-auto"
               style={{
                 backgroundImage:
                   'repeating-linear-gradient(to bottom, transparent, transparent 35px, #e5e7eb 35px, #e5e7eb 36px)',
@@ -921,7 +940,7 @@ export default function NotesCalculatorPage({
                         className="group flex items-center h-[36px] hover:bg-amber-50/60 transition"
                       >
                         {/* Left Gutter: Line Number */}
-                        <div className="w-10 shrink-0 text-right pr-2.5 text-xs font-semibold text-indigo-400 select-none border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-end">
+                        <div className="w-9 shrink-0 text-right pr-2 text-xs font-semibold text-indigo-400 select-none border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-end">
                           {idx + 1}
                         </div>
 
@@ -930,7 +949,7 @@ export default function NotesCalculatorPage({
                           type="button"
                           onClick={() => handleCycleLineOperator(line.id)}
                           title="Klik untuk ubah tanda (+ / - / × / ÷)"
-                          className={`w-9 shrink-0 text-center font-black text-base cursor-pointer hover:scale-110 transition ${
+                          className={`w-8 shrink-0 text-center font-black text-base cursor-pointer hover:scale-110 transition ${
                             isMinus
                               ? 'text-rose-600'
                               : op === '+'
@@ -942,12 +961,7 @@ export default function NotesCalculatorPage({
                         </button>
 
                         {/* Number (Click to edit inline) */}
-                        <div className="flex-1 min-w-0 flex items-center justify-end pr-2 gap-2">
-                          {line.label && !isEditing && (
-                            <span className="text-[11px] font-sans text-slate-400 truncate max-w-[110px]" title={line.label}>
-                              {line.label}
-                            </span>
-                          )}
+                        <div className="w-28 sm:w-32 shrink-0 flex items-center justify-end pr-2.5 border-r border-slate-200/80 h-full">
                           {isEditing ? (
                             <input
                               type="text"
@@ -959,7 +973,7 @@ export default function NotesCalculatorPage({
                                 if (e.key === 'Enter') handleSaveEditedLine(line.id);
                                 if (e.key === 'Escape') setEditingLineId(null);
                               }}
-                              className="w-28 text-right bg-white border border-amber-400 rounded px-1.5 py-0.5 text-sm font-bold text-slate-900 focus:outline-none"
+                              className="w-24 text-right bg-white border border-amber-400 rounded px-1.5 py-0.5 text-sm font-bold text-slate-900 focus:outline-none"
                             />
                           ) : (
                             <button
@@ -969,13 +983,24 @@ export default function NotesCalculatorPage({
                                 setEditingLineVal(String(absVal));
                               }}
                               title="Klik untuk ubah angka"
-                              className={`text-right font-bold text-[15px] tracking-wide cursor-pointer hover:underline ${
+                              className={`text-right font-bold text-[15px] tracking-wide cursor-pointer hover:underline truncate ${
                                 isMinus ? 'text-rose-600' : 'text-slate-900'
                               }`}
                             >
                               {formatCalcNumber(absVal)}
                             </button>
                           )}
+                        </div>
+
+                        {/* Inline Editable Note beside the number */}
+                        <div className="flex-1 min-w-0 h-full flex items-center pl-2.5 pr-1">
+                          <input
+                            type="text"
+                            value={line.label || ''}
+                            onChange={(e) => handleUpdateLineLabel(line.id, e.target.value)}
+                            placeholder="Tulis catatan..."
+                            className="w-full bg-transparent font-sans text-xs font-medium text-slate-700 placeholder:text-slate-300 focus:bg-white/90 focus:px-1.5 focus:py-0.5 focus:rounded focus:outline-none focus:ring-1 focus:ring-amber-400"
+                          />
                         </div>
 
                         {/* Remove line button */}
@@ -993,16 +1018,16 @@ export default function NotesCalculatorPage({
                 </div>
               )}
 
-              {/* Active Input Line (Next row on the paper) */}
-              <div className="flex items-center h-[36px] bg-amber-50/40 border-t border-amber-200/50">
-                <div className="w-10 shrink-0 text-right pr-2.5 text-xs font-bold text-amber-600 select-none border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-end">
+              {/* Active Input Line (Next row on the paper: Number + Inline Note) */}
+              <div className="flex items-center h-[36px] bg-amber-50/50 border-t border-amber-200/60">
+                <div className="w-9 shrink-0 text-right pr-2 text-xs font-bold text-amber-600 select-none border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-end">
                   {tapeLines.length + 1}
                 </div>
                 <button
                   type="button"
                   onClick={() => setNextOp(OP_CYCLE[(OP_CYCLE.indexOf(nextOp) + 1) % OP_CYCLE.length])}
                   title="Klik untuk ganti operator (+ / - / × / ÷)"
-                  className={`w-9 shrink-0 text-center font-black text-base cursor-pointer ${
+                  className={`w-8 shrink-0 text-center font-black text-base cursor-pointer ${
                     nextOp === '-'
                       ? 'text-rose-600'
                       : nextOp === '+'
@@ -1012,18 +1037,35 @@ export default function NotesCalculatorPage({
                 >
                   {nextOp}
                 </button>
-                <input
-                  ref={calcInputRef}
-                  type="text"
-                  inputMode="decimal"
-                  value={inputNum}
-                  onChange={(e) => setInputNum(e.target.value)}
-                  onKeyDown={handleTapeKeyDown}
-                  placeholder="Ketik angka..."
-                  className={`flex-1 min-w-0 bg-transparent text-right pr-2 font-bold text-[15px] focus:outline-none placeholder:text-slate-300 placeholder:font-sans placeholder:text-xs ${
-                    nextOp === '-' ? 'text-rose-600' : 'text-slate-900'
-                  }`}
-                />
+                <div className="w-28 sm:w-32 shrink-0 border-r border-amber-200/70 h-full flex items-center">
+                  <input
+                    ref={calcInputRef}
+                    type="text"
+                    inputMode="decimal"
+                    value={inputNum}
+                    onChange={(e) => setInputNum(e.target.value)}
+                    onKeyDown={handleTapeKeyDown}
+                    placeholder="Angka..."
+                    className={`w-full bg-transparent text-right pr-2.5 font-bold text-[15px] focus:outline-none placeholder:text-slate-300 placeholder:font-sans placeholder:text-xs ${
+                      nextOp === '-' ? 'text-rose-600' : 'text-slate-900'
+                    }`}
+                  />
+                </div>
+                <div className="flex-1 min-w-0 h-full flex items-center pl-2.5 pr-1">
+                  <input
+                    type="text"
+                    value={inputLabel}
+                    onChange={(e) => setInputLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && inputNum.trim()) {
+                        e.preventDefault();
+                        commitTapeLine();
+                      }
+                    }}
+                    placeholder="Catatan baris (misal: makan, bensin)..."
+                    className="w-full bg-transparent font-sans text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => commitTapeLine()}
@@ -1038,7 +1080,7 @@ export default function NotesCalculatorPage({
               {/* Double Horizontal Line & Total Row (Just like Scratchpad!) */}
               <div className="flex items-center h-[42px] bg-[#f4f6f1] border-t-[3px] border-double border-slate-500">
                 {/* Copy Total Icon in Left Gutter */}
-                <div className="w-10 shrink-0 border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-center">
+                <div className="w-9 shrink-0 border-r-2 border-double border-emerald-500/50 h-full flex items-center justify-center">
                   <button
                     type="button"
                     onClick={handleCopyTotal}
@@ -1055,7 +1097,7 @@ export default function NotesCalculatorPage({
 
                 {/* Total Sign */}
                 <div
-                  className={`w-9 shrink-0 text-center font-black text-base ${
+                  className={`w-8 shrink-0 text-center font-black text-base ${
                     tapeTotal < 0 ? 'text-rose-600' : 'text-slate-950'
                   }`}
                 >
@@ -1063,35 +1105,28 @@ export default function NotesCalculatorPage({
                 </div>
 
                 {/* Bold Total Amount */}
-                <div className="flex-1 min-w-0 text-right pr-2">
+                <div className="w-28 sm:w-32 shrink-0 text-right pr-2.5 border-r border-slate-300/70 h-full flex items-center justify-end">
                   <span
-                    className={`font-black text-lg tracking-wide ${
+                    className={`font-black text-base sm:text-lg tracking-wide truncate ${
                       tapeTotal < 0 ? 'text-rose-600' : 'text-slate-950'
                     }`}
                   >
                     {formatCalcNumber(Math.abs(tapeTotal))}
                   </span>
                 </div>
+                <div className="flex-1 min-w-0 pl-2.5 font-sans text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                  Total ({tapeLines.length} baris)
+                </div>
                 <div className="w-7 shrink-0" />
               </div>
             </div>
 
-            {/* Optional Note Label + Insert to Text CTA */}
+            {/* Insert to Text CTA + Keypad */}
             <div className="p-3 bg-white border-t border-slate-200 space-y-2.5">
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={inputLabel}
-                  onChange={(e) => setInputLabel(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && inputNum.trim()) {
-                      e.preventDefault();
-                      commitTapeLine();
-                    }
-                  }}
-                  placeholder="Label baris (opsional, misal: Susu / Es Batu)"
-                  className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-semibold text-slate-700 focus:bg-white focus:outline-none focus:border-amber-500"
-                />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] text-slate-500 font-medium">
+                  Tips: Tekan <strong className="text-slate-700">Tab</strong> dari angka ke catatan, lalu <strong className="text-slate-700">Enter</strong>.
+                </span>
                 <button
                   type="button"
                   onClick={handleInsertTapeIntoNoteText}
@@ -1100,7 +1135,7 @@ export default function NotesCalculatorPage({
                   title="Salin seluruh baris hitungan ke dalam teks catatan"
                 >
                   <ListPlus className="h-3.5 w-3.5" />
-                  <span>Ke Teks Note</span>
+                  <span>Salin ke Teks Note</span>
                 </button>
               </div>
 
