@@ -672,8 +672,9 @@ export default function CogsDailySalesPage({
   // Chart view mode state ('daily' trend or 'monthly' aggregated comparison)
   const [chartViewType, setChartViewType] = useState<'daily' | 'monthly'>('daily');
 
-  // Search query state for Best Sellers Leaderboard
+  // Search & category filter state for Best Sellers Leaderboard
   const [bestsellerSearchQuery, setBestsellerSearchQuery] = useState<string>('');
+  const [bestsellerCategoryFilter, setBestsellerCategoryFilter] = useState<string>('ALL');
 
   // Master financial parameters
   const [hargaPerCup, setHargaPerCup] = useState<number>(19000);
@@ -2775,6 +2776,36 @@ export default function CogsDailySalesPage({
       grandTotalGrossProfit: grandTotalOmset - grandTotalHpp
     };
   }, [menuItems, filteredSalesForOmset, menuSortMode]);
+
+  // Filtered Best Sellers Leaderboard by Category (recalculates Top 3, totals & share %)
+  const filteredBestSellerData = useMemo(() => {
+    const countsByCat: Record<string, number> = {};
+    menuBestSellerList.rankedList.forEach(m => {
+      const cat = m.kategori || 'Lainnya';
+      countsByCat[cat] = (countsByCat[cat] || 0) + 1;
+    });
+    const categoriesList = Object.keys(countsByCat).sort((a, b) => (countsByCat[b] || 0) - (countsByCat[a] || 0));
+
+    const baseList = bestsellerCategoryFilter === 'ALL'
+      ? menuBestSellerList.rankedList
+      : menuBestSellerList.rankedList.filter(m => (m.kategori || 'Lainnya') === bestsellerCategoryFilter);
+
+    const totalCups = baseList.reduce((s, m) => s + m.totalTerjual, 0);
+    const totalOmset = baseList.reduce((s, m) => s + m.totalOmset, 0);
+
+    const listWithShare = baseList.map(m => ({
+      ...m,
+      sharePct: totalCups > 0 ? (m.totalTerjual / totalCups) * 100 : 0
+    }));
+
+    return {
+      categoriesList,
+      countsByCat,
+      rankedList: listWithShare,
+      totalCups,
+      totalOmset
+    };
+  }, [menuBestSellerList, bestsellerCategoryFilter]);
 
   // Sorted menu catalog for tables (uses best-seller ranking order)
   const sortedMenuItems = useMemo(() => {
@@ -6595,7 +6626,7 @@ export default function CogsDailySalesPage({
                       🏆 Peringkat Menu Paling Laku (Best Sellers Leaderboard)
                     </h3>
                     <span className="px-2 py-0.5 bg-amber-100 text-amber-900 font-extrabold text-[10px] rounded-full uppercase">
-                      {menuBestSellerList.rankedList.length} Menu
+                      {filteredBestSellerData.rankedList.length} Menu
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-500 font-bold mt-0.5">
@@ -6637,11 +6668,11 @@ export default function CogsDailySalesPage({
             </div>
 
             {/* Top 3 Best Sellers Showcase Cards */}
-            {menuBestSellerList.rankedList.length >= 3 && (
+            {filteredBestSellerData.rankedList.length >= 1 && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* #1 Gold */}
                 {(() => {
-                  const m1 = menuBestSellerList.rankedList[0];
+                  const m1 = filteredBestSellerData.rankedList[0];
                   if (!m1) return null;
                   return (
                     <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent border-2 border-amber-400/60 relative overflow-hidden shadow-xs">
@@ -6665,7 +6696,7 @@ export default function CogsDailySalesPage({
 
                 {/* #2 Silver */}
                 {(() => {
-                  const m2 = menuBestSellerList.rankedList[1];
+                  const m2 = filteredBestSellerData.rankedList[1];
                   if (!m2) return null;
                   return (
                     <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-200/60 via-slate-100/30 to-transparent border-2 border-slate-300 relative overflow-hidden shadow-xs">
@@ -6689,7 +6720,7 @@ export default function CogsDailySalesPage({
 
                 {/* #3 Bronze */}
                 {(() => {
-                  const m3 = menuBestSellerList.rankedList[2];
+                  const m3 = filteredBestSellerData.rankedList[2];
                   if (!m3) return null;
                   return (
                     <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-700/10 via-amber-700/5 to-transparent border-2 border-amber-600/40 relative overflow-hidden shadow-xs">
@@ -6713,21 +6744,61 @@ export default function CogsDailySalesPage({
               </div>
             )}
 
-            {/* Search Input for Leaderboard */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
-              <div className="relative flex-1 max-w-md">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Cari nama menu dalam peringkat..."
-                  value={bestsellerSearchQuery}
-                  onChange={(e) => setBestsellerSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
+            {/* Category Filter Pills & Search Input for Leaderboard */}
+            <div className="flex flex-col gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
+                  <Filter className="h-3 w-3" />
+                  Kategori:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBestsellerCategoryFilter('ALL')}
+                  className={`px-3 py-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer border ${
+                    bestsellerCategoryFilter === 'ALL'
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  Semua ({menuBestSellerList.rankedList.length})
+                </button>
+                {filteredBestSellerData.categoriesList.map((cat) => {
+                  const isActive = bestsellerCategoryFilter === cat;
+                  const low = cat.toLowerCase();
+                  const icon = low.includes('minum') ? '🥤 ' : low.includes('snack') ? '🍿 ' : low.includes('makan') || low.includes('food') ? '🍔 ' : '';
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setBestsellerCategoryFilter(cat)}
+                      className={`px-3 py-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer border ${
+                        isActive
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-2xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {icon}{cat} ({filteredBestSellerData.countsByCat[cat] || 0})
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="text-right text-[11px] font-bold text-slate-500">
-                Total Penjualan: <span className="text-slate-900 font-mono font-black">{menuBestSellerList.grandTotalCups} Cups</span> ({formatRupiah(menuBestSellerList.grandTotalOmset)})
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Cari nama menu dalam peringkat..."
+                    value={bestsellerSearchQuery}
+                    onChange={(e) => setBestsellerSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div className="text-right text-[11px] font-bold text-slate-500">
+                  Total Penjualan{bestsellerCategoryFilter !== 'ALL' ? ` (${bestsellerCategoryFilter})` : ''}:{' '}
+                  <span className="text-slate-900 font-mono font-black">{filteredBestSellerData.totalCups} Porsi</span> ({formatRupiah(filteredBestSellerData.totalOmset)})
+                </div>
               </div>
             </div>
 
@@ -6748,7 +6819,7 @@ export default function CogsDailySalesPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                  {menuBestSellerList.rankedList
+                  {filteredBestSellerData.rankedList
                     .filter(m => m.nama.toLowerCase().includes(bestsellerSearchQuery.toLowerCase()) || m.kategori.toLowerCase().includes(bestsellerSearchQuery.toLowerCase()))
                     .map((m, idx) => {
                       const rankNum = idx + 1;
