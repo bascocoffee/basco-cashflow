@@ -438,10 +438,10 @@ export default function BaristaFormModal({
                 className="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer"
               />
               <div>
-                <span className={`text-xs font-bold ${isActive ? 'text-emerald-700' : 'text-slate-500'}`}>
-                  {isActive ? 'Barista Aktif (Tersedia dalam roster jadwal & penggajian)' : 'Status Nonaktif'}
+                <span className={`text-xs font-bold ${isActive ? 'text-emerald-700' : 'text-rose-600'}`}>
+                  {isActive ? 'Barista Aktif (Muncul di jadwal & penggajian)' : 'Resign / Nonaktif (Disembunyikan dari jadwal)'}
                 </span>
-                <p className="text-[10px] text-slate-500">Barista aktif akan tampil pada matriks jadwal dan kalkulator slip gaji</p>
+                <p className="text-[10px] text-slate-500">Hilangkan centang jika barista sudah resign agar namanya otomatis tidak muncul di jadwal</p>
               </div>
             </label>
           </div>

@@ -981,7 +981,7 @@ export default function BaristaSchedulePage({
     setTimeout(() => setExportToast(null), 3000);
   };
 
-  // Filtered Baristas
+  // Filtered Baristas (all — used in Tim Barista / Roster management so resigned staff can still be viewed/reactivated)
   const filteredBaristas = baristas.filter(b => {
     if (!b) return false;
     const q = (searchQuery || '').toLowerCase();
@@ -991,6 +991,9 @@ export default function BaristaSchedulePage({
     const matchesRole = roleFilter === 'all' || b.role === roleFilter;
     return matchesSearch && matchesRole;
   });
+
+  // Active-only Filtered Baristas (hides Resign / Nonaktif baristas from weekly schedule & exports)
+  const activeFilteredBaristas = filteredBaristas.filter(b => b.isActive);
 
   // Calculate Barista Weekly Hours
   const calculateBaristaWeekHours = (baristaId: string) => {
@@ -1021,9 +1024,10 @@ export default function BaristaSchedulePage({
     return { totalHours, totalShifts, offDays };
   };
 
-  // Summary Metrics for the week
-  const weekTotalHours = baristas.reduce((acc, b) => acc + calculateBaristaWeekHours(b.id).totalHours, 0);
-  const activeBaristasCount = baristas.filter(b => b.isActive).length;
+  // Summary Metrics for the week (active baristas only)
+  const activeBaristasList = baristas.filter(b => b.isActive);
+  const weekTotalHours = activeBaristasList.reduce((acc, b) => acc + calculateBaristaWeekHours(b.id).totalHours, 0);
+  const activeBaristasCount = activeBaristasList.length;
   const avgHoursPerBarista = activeBaristasCount > 0 ? (weekTotalHours / activeBaristasCount).toFixed(1) : '0';
 
   // -------------------------------------------------------------
@@ -1229,7 +1233,7 @@ export default function BaristaSchedulePage({
         'Shift'
       ];
 
-      const tableRows = filteredBaristas.map((barista, idx) => {
+      const tableRows = activeFilteredBaristas.map((barista, idx) => {
         const stats = calculateBaristaWeekHours(barista.id);
         const dayCols = weekDates.map(d => {
           const dKey = formatToDateKey(d);
@@ -1703,7 +1707,7 @@ export default function BaristaSchedulePage({
       const legendHeight = 70;
       const padding = 20;
 
-      const totalRows = filteredBaristas.length;
+      const totalRows = activeFilteredBaristas.length;
       const tableHeight = totalRows * rowHeight;
       const height = headerHeight + colHeaderHeight + tableHeight + dailyTotalHeight + legendHeight + padding * 2;
 
@@ -1816,7 +1820,7 @@ export default function BaristaSchedulePage({
       };
 
       // Draw Rows
-      filteredBaristas.forEach((barista, rowIdx) => {
+      activeFilteredBaristas.forEach((barista, rowIdx) => {
         const rowY = tableY + colHeaderHeight + rowIdx * rowHeight;
 
         ctx.fillStyle = rowIdx % 2 === 0 ? '#ffffff' : '#f8fafc';
@@ -2505,7 +2509,7 @@ export default function BaristaSchedulePage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs font-medium">
-                  {filteredBaristas.map((barista) => {
+                  {activeFilteredBaristas.map((barista) => {
                     const stats = calculateBaristaWeekHours(barista.id);
                     const bTheme = COLOR_THEMES[barista.color] || COLOR_THEMES.amber;
 
@@ -3403,10 +3407,11 @@ export default function BaristaSchedulePage({
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold transition border cursor-pointer ${
                           barista.isActive 
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                         }`}
+                        title={barista.isActive ? 'Klik untuk ubah ke Resign / Nonaktif (disembunyikan dari jadwal)' : 'Klik untuk aktifkan kembali di jadwal'}
                       >
-                        {barista.isActive ? 'Aktif' : 'Nonaktif'}
+                        {barista.isActive ? 'Aktif' : 'Resign / Nonaktif'}
                       </button>
                     </div>
                   </div>
