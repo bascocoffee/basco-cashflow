@@ -4,7 +4,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const isRelativeBuild = process.env.VITE_RELATIVE_BASE === 'true';
   return {
+    base: isRelativeBuild ? './' : '/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
@@ -13,6 +15,7 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
     },
     build: {
+      outDir: isRelativeBuild ? 'dist-sekolah' : 'dist',
       chunkSizeWarningLimit: 900,
       rollupOptions: {
         output: {
