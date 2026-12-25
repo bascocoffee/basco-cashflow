@@ -124,15 +124,18 @@ function safeSetLocalStorage(key: string, value: string): void {
   }
 }
 
-// Helper to sanitize schedules (deduplicates by baristaId + date and prunes invalid/orphaned entries)
-function sanitizeScheduleEntries(rawSchedules: BaristaScheduleEntry[], validBaristas: Barista[]): BaristaScheduleEntry[] {
+// Helper to sanitize schedules (deduplicates by baristaId + date; optionally prunes orphaned entries only when explicit validBaristas are provided)
+function sanitizeScheduleEntries(rawSchedules: BaristaScheduleEntry[], validBaristas?: Barista[] | null): BaristaScheduleEntry[] {
   if (!Array.isArray(rawSchedules)) return [];
-  const validBaristaIds = new Set(validBaristas.map(b => b.id));
+  const validBaristaIds =
+    Array.isArray(validBaristas) && validBaristas.length > 0
+      ? new Set(validBaristas.map(b => b.id))
+      : null;
   const seen = new Map<string, BaristaScheduleEntry>();
   
   // Keep the latest entry for each (baristaId, date)
   rawSchedules.forEach(s => {
-    if (s && s.baristaId && s.date && validBaristaIds.has(s.baristaId)) {
+    if (s && s.baristaId && s.date && (!validBaristaIds || validBaristaIds.has(s.baristaId))) {
       const key = `${s.baristaId}_${s.date}`;
       seen.set(key, s);
     }
@@ -191,13 +194,14 @@ export default function BaristaSchedulePage({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return sanitizeScheduleEntries(parsed, DEFAULT_BARISTAS);
+          // IMPORTANT: Never prune against DEFAULT_BARISTAS here, because real baristas have custom IDs!
+          return sanitizeScheduleEntries(parsed, baristas);
         }
       }
     } catch {}
     // If empty, generate sample for current week
     const currentWeekDates = getWeekDates(new Date());
-    return generateSampleSchedules(currentWeekDates, DEFAULT_BARISTAS, DEFAULT_SHIFTS);
+    return generateSampleSchedules(currentWeekDates, baristas, shifts);
   });
 
   // Realtime Cloud Sync & Persistence State
@@ -288,8 +292,13 @@ export default function BaristaSchedulePage({
         Number(payrollAdjSlot?.updatedAt || 0)
       );
 
-      // If local edits are newer than cloud/remote, keep local data & push it up!
-      if (!isManual && localUpdatedAt > 0 && localUpdatedAt > remoteUpdatedAt) {
+      // If local edits are newer than cloud/remote AND local actually has schedules, keep local data & push it up!
+      if (
+        !isManual &&
+        localUpdatedAt > 0 &&
+        localUpdatedAt > remoteUpdatedAt &&
+        latestSchedulesRef.current.length > 0
+      ) {
         await Promise.all([
           saveFullBaristaDataToSheet(
             spreadsheetId || '',
@@ -323,8 +332,22 @@ export default function BaristaSchedulePage({
         hasNewData = true;
       }
 
-      const hasCloudSchedules = Boolean(cloudSlot?.items && cloudSlot.items.length > 0);
-      const effectiveRemoteSchedules = hasCloudSchedules ? cloudSlot!.items! : remoteSchedules;
+      const cloudSchedList = Array.isArray(cloudSlot?.items) ? cloudSlot!.items! : [];
+      const sheetSchedList = Array.isArray(remoteSchedules) ? remoteSchedules : [];
+      const hasCloudSchedules = cloudSchedList.length > 0;
+      // Merge Sheet + Cloud so if Cloud was partially empty, Sheet rows are preserved
+      const effectiveRemoteSchedules = (() => {
+        if (cloudSchedList.length === 0) return sheetSchedList;
+        if (sheetSchedList.length === 0) return cloudSchedList;
+        const map = new Map<string, BaristaScheduleEntry>();
+        sheetSchedList.forEach(s => {
+          if (s && s.baristaId && s.date) map.set(`${s.baristaId}_${s.date}`, s);
+        });
+        cloudSchedList.forEach(s => {
+          if (s && s.baristaId && s.date) map.set(`${s.baristaId}_${s.date}`, s);
+        });
+        return Array.from(map.values());
+      })();
       const cloudSchedUpdatedAt = Number(cloudSlot?.updatedAt || 0);
 
       if (effectiveRemoteSchedules && effectiveRemoteSchedules.length > 0) {
